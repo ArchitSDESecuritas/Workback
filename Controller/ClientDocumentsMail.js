@@ -10,7 +10,9 @@ const documentFolders = {
     LOA: path.join(backendRoot, 'LOA'),
     SupportingDocs: path.join(backendRoot, 'SupportingDocs')
 };
-
+const documentFileNamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,180}\.(pdf|jpg|jpeg|png)$/i;
+const CC_EMAIL = 'worktrail.support@securitas-india.com';
+const BCC_EMAIL = 'bharat.sinha@securitas-india.com';
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
     '<': '&lt;',
@@ -27,18 +29,21 @@ const getAttachment = async (storedPath, folderName) => {
     const fileName = normalizedPath.startsWith(expectedPrefix)
         ? normalizedPath.slice(expectedPrefix.length)
         : '';
-    if (!fileName || fileName === '.' || fileName === '..' || fileName.includes('/')) {
+    if (!documentFileNamePattern.test(fileName)) {
         throw new Error(`Invalid ${folderName} document path.`);
     }
 
     const folderPath = documentFolders[folderName];
-    const resolvedFilePath = path.resolve(folderPath, fileName);
-    const relativePath = path.relative(folderPath, resolvedFilePath);
-    if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
-        throw new Error(`Invalid ${folderName} document path.`);
+    const actualFolderPath = await fs.realpath(folderPath);
+    const entries = await fs.readdir(actualFolderPath, { withFileTypes: true });
+    const fileEntry = entries.find((entry) => entry.isFile() && entry.name === fileName);
+    if (!fileEntry) {
+        const error = new Error(`Requested ${folderName} document was not found.`);
+        error.code = 'ENOENT';
+        throw error;
     }
 
-    const actualFolderPath = await fs.realpath(folderPath);
+    const resolvedFilePath = `${actualFolderPath}${path.sep}${fileEntry.name}`;
     const actualFilePath = await fs.realpath(resolvedFilePath);
     const actualRelativePath = path.relative(actualFolderPath, actualFilePath);
     if (!actualRelativePath || actualRelativePath.startsWith('..') || path.isAbsolute(actualRelativePath)) {
@@ -230,7 +235,8 @@ Worktrail Support Team`;
                 ? 'Candidate documents emailed successfully.'
                 : 'Document availability notification emailed successfully.',
             recipient,
-            cc: supportEmail,
+            cc: CC_EMAIL,
+            bcc: BCC_EMAIL,
             attachmentCount: attachments.length
         });
     } catch (error) {

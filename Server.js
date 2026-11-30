@@ -61,6 +61,9 @@ import { PDFBase64 } from './Controller/PDFBase64.js';
 import { ClientDownloadMail } from './Controller/ClientDownloadMail.js';
 import { ClientDocumentsMail } from './Controller/ClientDocumentsMail.js';
 import { ClientEmployeeCodeMail } from './Controller/ClientEmployeeCodeMail.js';
+import { ClientGstinMail } from './Controller/ClientGstinMail.js';
+import { DashboardStatsMail } from './Controller/DashboardStatsMail.js';
+import { getUserProfile, updateUserProfile } from './Controller/UserProfile.js';
 // Auth and Session Middleware
 import { authenticateSession, authorizeRoles } from './Middleware/AuthMiddleware.js';
 
@@ -129,7 +132,7 @@ app.use(otpRoutes);
 app.post('/api/ContactUS', ContactUS);
 app.post('/api/FascilatorComments',FascilatorComments)
 app.get('/api/OrgmasterData',OrgmasterData);
-
+app.post('/api/DashboardStatsMail', DashboardStatsMail);
 // ==========================================
 // 2. SESSION LIFECYCLE MANAGEMENT ROUTES
 // ==========================================
@@ -142,12 +145,20 @@ app.use(authRoutes);
 // Global navigation menu (any authenticated user)
 app.post('/api/Menu', authenticateSession, MenuBar);
 
+// Authenticated User Profile (all usertypes)
+app.get('/api/users/profile', authenticateSession, getUserProfile);
+app.put('/api/users/profile', authenticateSession, updateUserProfile);
+app.post('/api/users/profile', authenticateSession, updateUserProfile);
+app.patch('/api/users/profile', authenticateSession, updateUserProfile);
+
 // Admin & Superadmin Dashboard & Request Progress
-app.get('/api/AdminDash', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), AdminDash);
-app.get('/api/AdminClientData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), AdminClientData);
-app.post('/api/AdminRequestProgress', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), AdminRequestProgress);
-app.post('/api/PaymentAdminData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), PaymentAdminData);
-app.post('/api/Management/PaymentDashboard', authenticateSession, authorizeRoles('Management'), ManagementPaymentDashboard);
+app.get('/api/AdminDash', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminDash);
+app.get('/api/AdminClientData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminClientData);
+app.post('/api/AdminRequestProgress', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminRequestProgress);
+app.post('/api/PaymentAdminData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), PaymentAdminData);
+app.post('/api/Management/PaymentDashboard', authenticateSession, authorizeRoles('Management','Superadmin'), ManagementPaymentDashboard);
+
+app.post('/api/DashboardStatsMail', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Management'), DashboardStatsMail);
 app.post('/api/UpdateFinalReport', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), UpdateFinalReport);
 app.post('/api/FacilitatorCommentsUpdate', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), FacilitatorCommentsUpdate);
 app.post('/api/OrgsByFacilitator', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), OrgsByFacilitator);
@@ -167,6 +178,7 @@ app.post('/api/ClientEmpStatus', authenticateSession, authorizeRoles('Client', '
 app.post('/api/ClientDownloadMail', authenticateSession, authorizeRoles('Client','Fascilator', 'Admin', 'Superadmin'), ClientDownloadMail);
 app.post('/api/ClientDocumentsMail',ClientDocumentsMail);
 app.post('/api/ClientEmployeeCodeMail', ClientEmployeeCodeMail);
+app.post('/api/ClientGstinMail', ClientGstinMail);
 
 // OrgMaster Management (Superadmin only)
 app.post('/api/Orgmastermanage', authenticateSession, authorizeRoles('Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor','Client','Fascilator'), Orgmastermanage);

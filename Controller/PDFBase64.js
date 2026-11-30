@@ -9,6 +9,7 @@ const documentFolders = {
     SupportingDocs: path.join(backendRoot, 'SupportingDocs')
 };
 const allowedFolders = new Set(Object.keys(documentFolders));
+const documentFileNamePattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,180}\.(pdf|jpg|jpeg|png)$/i;
 
 const getDocumentBase64 = async (storedPath, folderName) => {
     if (!storedPath) return null;
@@ -23,18 +24,21 @@ const getDocumentBase64 = async (storedPath, folderName) => {
     }
 
     const fileName = normalizedPath.slice(expectedPrefix.length);
-    if (!fileName || fileName === '.' || fileName === '..' || fileName.includes('/')) {
+    if (!documentFileNamePattern.test(fileName)) {
         throw new Error(`Invalid ${folderName} document path.`);
     }
 
     const folderPath = documentFolders[folderName];
-    const resolvedFilePath = path.resolve(folderPath, fileName);
-    const relativePath = path.relative(folderPath, resolvedFilePath);
-    if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
-        throw new Error(`Invalid ${folderName} document path.`);
+    const actualFolderPath = await fs.realpath(folderPath);
+    const entries = await fs.readdir(actualFolderPath, { withFileTypes: true });
+    const fileEntry = entries.find((entry) => entry.isFile() && entry.name === fileName);
+    if (!fileEntry) {
+        const error = new Error(`Requested ${folderName} document was not found.`);
+        error.code = 'ENOENT';
+        throw error;
     }
 
-    const actualFolderPath = await fs.realpath(folderPath);
+    const resolvedFilePath = `${actualFolderPath}${path.sep}${fileEntry.name}`;
     const actualFilePath = await fs.realpath(resolvedFilePath);
     const actualRelativePath = path.relative(actualFolderPath, actualFilePath);
     if (!actualRelativePath || actualRelativePath.startsWith('..') || path.isAbsolute(actualRelativePath)) {

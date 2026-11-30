@@ -331,7 +331,6 @@ export const downloadClientPaymentInvoice = async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
     const razorpayOrderId = typeof body.razorpayOrderId === 'string' ? body.razorpayOrderId.trim() : '';
-    const quantity = Number(body.quantity);
 
     if (!isValidEmail(email)) {
         return res.status(401).json({ message: 'A valid client email is required.' });
@@ -339,10 +338,6 @@ export const downloadClientPaymentInvoice = async (req, res) => {
     if (!getRequiredText(orderId) || !getRequiredText(razorpayOrderId)) {
         return res.status(400).json({ message: 'Order ID and Razorpay order ID are required.' });
     }
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-        return res.status(400).json({ message: 'A positive employee quantity is required.' });
-    }
-
     try {
         await poolConnect;
         const lookup = pool.request();
@@ -379,11 +374,6 @@ export const downloadClientPaymentInvoice = async (req, res) => {
         `);
         if (!employeeResult.recordset.length) {
             return res.status(404).json({ message: 'No employee records were found for this order.' });
-        }
-        if (employeeResult.recordset.length !== quantity) {
-            return res.status(409).json({
-                message: 'The employee quantity does not match the records saved for this order. Refresh the invoice list and try again.'
-            });
         }
         invoice.Quantity = employeeResult.recordset.length;
         invoice.Employees = employeeResult.recordset;

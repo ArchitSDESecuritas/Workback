@@ -23,6 +23,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
         status = 'All',
         invoiceStatus = 'All',
         search = '',
+        companyName = '',
         organizationId = null,
         minAmount = null,
         maxAmount = null,
@@ -51,6 +52,11 @@ export const ManagementPaymentDashboard = async (req, res) => {
     const normalizedSearch = typeof search === 'string' ? search.trim() : '';
     if (normalizedSearch.length > 100) {
         return res.status(400).json({ message: 'Search text must be 100 characters or fewer.' });
+    }
+
+    const normalizedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+    if (normalizedCompanyName.length > 255) {
+        return res.status(400).json({ message: 'Company name must be 255 characters or fewer.' });
     }
 
     const parsedOrganizationId = organizationId === null || organizationId === '' ? null : Number(organizationId);
@@ -93,11 +99,26 @@ export const ManagementPaymentDashboard = async (req, res) => {
         request.input('status', sql.VarChar(30), normalizedStatus);
         request.input('invoiceStatus', sql.VarChar(30), invoiceStatuses.get(normalizedInvoiceStatus));
         request.input('search', sql.NVarChar(102), normalizedSearch ? `%${normalizedSearch}%` : null);
+        request.input('companyName', sql.NVarChar(255), normalizedCompanyName || null);
         request.input('organizationId', sql.Int, parsedOrganizationId);
         request.input('minAmount', sql.Decimal(18, 2), parsedMinAmount);
         request.input('maxAmount', sql.Decimal(18, 2), parsedMaxAmount);
         request.input('offset', sql.Int, (numericPage - 1) * numericPageSize);
         request.input('pageSize', sql.Int, numericPageSize);
+
+        const payerDirectoryJoin = `
+            LEFT JOIN (
+                SELECT
+                    LOWER(LTRIM(RTRIM(EmailID))) AS NormalizedEmail,
+                    MAX(NULLIF(LTRIM(RTRIM(CompanyName)), '')) AS CompanyName,
+                    MAX(CASE WHEN LOWER(LTRIM(RTRIM(Usertype))) = 'client' THEN 1 ELSE 0 END) AS IsClient
+                FROM Worktrialusers
+                WHERE activestatus = 1
+                  AND LOWER(LTRIM(RTRIM(Usertype))) IN ('client', 'internalclient')
+                  AND EmailID IS NOT NULL
+                GROUP BY LOWER(LTRIM(RTRIM(EmailID)))
+            ) payer ON payer.NormalizedEmail = LOWER(LTRIM(RTRIM(p.Email)))
+        `;
 
         const result = await request.query(`
             SELECT
@@ -107,18 +128,22 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 SUM(CASE WHEN Status = 'Failed' THEN 1 ELSE 0 END) AS FailedTransactions,
                 COALESCE(SUM(CASE WHEN p.Status = 'Paid' THEN p.Amount ELSE 0 END), 0) AS PaidAmount,
                 COALESCE(SUM(CASE WHEN p.Status = 'Paid' AND om.GSTPercent > 0
+                    AND payer.IsClient = 1
                     THEN ROUND(p.Amount * om.GSTPercent / (100.0 + om.GSTPercent), 2) ELSE 0 END), 0) AS GstAmount,
                 COALESCE(SUM(CASE WHEN p.Status = 'Paid'
                     THEN p.Amount - CASE WHEN om.GSTPercent > 0
+                        AND payer.IsClient = 1
                         THEN ROUND(p.Amount * om.GSTPercent / (100.0 + om.GSTPercent), 2) ELSE 0 END
                     ELSE 0 END), 0) AS ActualAmount
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
               AND (@status = 'All' OR p.Status = @status)
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
               AND (@minAmount IS NULL OR p.Amount >= @minAmount)
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
@@ -132,11 +157,13 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 COALESCE(SUM(CASE WHEN p.Status = 'Paid' THEN p.Amount ELSE 0 END), 0) AS PaidAmount
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
               AND (@status = 'All' OR p.Status = @status)
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
               AND (@minAmount IS NULL OR p.Amount >= @minAmount)
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
@@ -150,11 +177,13 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 COALESCE(SUM(p.Amount), 0) AS TransactionAmount
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
               AND (@status = 'All' OR p.Status = @status)
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
               AND (@minAmount IS NULL OR p.Amount >= @minAmount)
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
@@ -169,11 +198,14 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 COALESCE(SUM(CASE WHEN p.Status = 'Paid' THEN p.Amount ELSE 0 END), 0) AS PaidAmount
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
               AND (@status = 'All' OR p.Status = @status)
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
+              AND payer.NormalizedEmail IS NOT NULL
               AND (@minAmount IS NULL OR p.Amount >= @minAmount)
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
@@ -184,29 +216,75 @@ export const ManagementPaymentDashboard = async (req, res) => {
             SELECT
                 p.TransactionID, p.CandidateName, p.Email, p.Phone,
                 COALESCE(om.OrganizationName, 'Unassigned') AS OrganizationName,
+                payer.CompanyName,
                 p.Amount, p.Currency,
-                COALESCE(om.GSTPercent, 0) AS GSTPercent,
                 CASE WHEN om.GSTPercent > 0
+                    AND payer.IsClient = 1
+                    THEN om.GSTPercent ELSE 0 END AS GSTPercent,
+                CASE WHEN om.GSTPercent > 0
+                    AND payer.IsClient = 1
                     THEN ROUND(p.Amount * om.GSTPercent / (100.0 + om.GSTPercent), 2)
                     ELSE 0 END AS GstAmount,
                 p.Amount - CASE WHEN om.GSTPercent > 0
+                    AND payer.IsClient = 1
                     THEN ROUND(p.Amount * om.GSTPercent / (100.0 + om.GSTPercent), 2)
                     ELSE 0 END AS ActualAmount,
                 p.RazorpayOrderID, p.RazorpayPaymentID, p.Status,
                 p.InvoiceStatus, p.FailureReason, p.CreatedAt, p.PaidAt, p.UpdatedAt
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
               AND (@status = 'All' OR p.Status = @status)
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
               AND (@minAmount IS NULL OR p.Amount >= @minAmount)
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
                    OR p.RazorpayOrderID LIKE @search OR p.RazorpayPaymentID LIKE @search)
             ORDER BY p.CreatedAt DESC, p.TransactionID DESC
             OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY;
+
+            SELECT DISTINCT p.OrganizationID, om.OrganizationName
+            FROM PaymentTransactions p
+            INNER JOIN OrganizationMaster om
+                ON om.OrganizationID = p.OrganizationID AND om.IsDeleted = 0
+            ${payerDirectoryJoin}
+            WHERE p.Status = 'Paid'
+              AND payer.NormalizedEmail IS NOT NULL
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
+            ORDER BY om.OrganizationName;
+
+            SELECT TOP 8
+                payer.CompanyName,
+                COUNT(*) AS TransactionCount,
+                SUM(CASE WHEN p.Status = 'Paid' THEN 1 ELSE 0 END) AS PaidCount,
+                COALESCE(SUM(CASE WHEN p.Status = 'Paid' THEN p.Amount ELSE 0 END), 0) AS PaidAmount
+            FROM PaymentTransactions p
+            LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            ${payerDirectoryJoin}
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+              AND (@status = 'All' OR p.Status = @status)
+              AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
+              AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
+              AND (@companyName IS NULL OR payer.CompanyName = @companyName)
+              AND (@minAmount IS NULL OR p.Amount >= @minAmount)
+              AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
+              AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
+                   OR p.RazorpayOrderID LIKE @search OR p.RazorpayPaymentID LIKE @search)
+              AND payer.CompanyName IS NOT NULL
+            GROUP BY payer.CompanyName
+            ORDER BY PaidAmount DESC, TransactionCount DESC;
+
+            SELECT DISTINCT payer.CompanyName
+            FROM PaymentTransactions p
+            ${payerDirectoryJoin}
+            WHERE p.Status = 'Paid'
+              AND payer.CompanyName IS NOT NULL
+            ORDER BY payer.CompanyName;
         `);
 
         const summary = result.recordsets[0][0];
@@ -226,6 +304,9 @@ export const ManagementPaymentDashboard = async (req, res) => {
             statusBreakdown: result.recordsets[2],
             organizations: result.recordsets[3],
             data: result.recordsets[4],
+            organizationOptions: result.recordsets[5],
+            payerBreakdown: result.recordsets[6],
+            companyOptions: result.recordsets[7],
             pagination: {
                 page: numericPage,
                 pageSize: numericPageSize,

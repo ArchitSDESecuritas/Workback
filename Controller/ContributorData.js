@@ -95,7 +95,7 @@ export const ContributorData = async (req, res) => {
             logRequest.input('Contributor', sql.VarChar(500), c.Contributor);
             logRequest.input('CreatedAt', sql.DateTime, now);
             logRequest.input('CreatedBy', sql.VarChar(100), c.CreatedBy || null);
-            logRequest.input('HRComments', sql.VarChar(50), c.HRComments || null);
+            logRequest.input('HRComments', sql.VarChar(sql.MAX), c.HRComments || null);
 
             const logInsertQuery = `
                 INSERT INTO WorktrailcontributorDataLog (
@@ -170,7 +170,7 @@ export const ContributorData = async (req, res) => {
             mainRequest.input('AnyBehaviourIssue', sql.VarChar(255), c.AnyBehaviourIssue || null);
             mainRequest.input('EligibilityToRehire', sql.VarChar(50), c.EligibilityToRehire || null);
             mainRequest.input('Contributor', sql.VarChar(500), c.Contributor);
-            mainRequest.input('HRComments', sql.VarChar(50), c.HRComments || null);
+            mainRequest.input('HRComments', sql.VarChar(sql.MAX), c.HRComments || null);
 
             if (existsExact) {
                 // Update using both EmployeeCode and Contributor

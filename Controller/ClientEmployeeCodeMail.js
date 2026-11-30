@@ -10,7 +10,8 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
     '"': '&quot;',
     "'": '&#39;'
 })[character]);
-
+const CC_EMAIL = 'worktrail.support@securitas-india.com';
+const BCC_EMAIL = 'bharat.sinha@securitas-india.com';
 export const ClientEmployeeCodeMail = async (req, res) => {
     const { EmployeeCode } = req.body || {};
     if (typeof EmployeeCode !== 'string' || !EmployeeCode.trim()) {
@@ -155,7 +156,8 @@ Worktrail Support Team`,
         return res.status(200).json({
             message: 'Employee Code confirmation email sent successfully.',
             recipient,
-            cc: supportEmail,
+            cc: CC_EMAIL,
+            bcc: BCC_EMAIL,
             documentUploadRequested: documentsMissing
         });
     } catch (error) {
