@@ -13,9 +13,12 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character
 const CC_EMAIL = 'worktrail.support@securitas-india.com';
 const BCC_EMAIL = 'bharat.sinha@securitas-india.com';
 export const ClientEmployeeCodeMail = async (req, res) => {
-    const { EmployeeCode } = req.body || {};
+    const { EmployeeCode, OrderID } = req.body || {};
     if (typeof EmployeeCode !== 'string' || !EmployeeCode.trim()) {
         return res.status(400).json({ message: 'EmployeeCode is required.' });
+    }
+    if (typeof OrderID !== 'string' || !OrderID.trim()) {
+        return res.status(400).json({ message: 'OrderID is required.' });
     }
 
     let mailTransport;
@@ -23,10 +26,12 @@ export const ClientEmployeeCodeMail = async (req, res) => {
         await poolConnect;
         const request = pool.request();
         request.input('EmployeeCode', sql.VarChar(50), EmployeeCode.trim());
+        request.input('OrderID', sql.VarChar(500), OrderID.trim());
         const result = await request.query(`
             SELECT Clientemail, LOA, SupportingDocs
             FROM WorktrailclientData
             WHERE EmployeeCode = @EmployeeCode
+              AND OrderID = @OrderID
         `);
 
         if (!result.recordset?.length) {
