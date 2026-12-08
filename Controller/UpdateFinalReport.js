@@ -7,19 +7,24 @@ export const UpdateFinalReport = async (req, res) => {
 
     const { Contributor, EmployeeCode, Status, DownloadStatus } = req.body || {};
 
-    if (!Contributor || !EmployeeCode || (Status === undefined) || (DownloadStatus === undefined)) {
-        return res.status(400).json({ message: 'Contributor, EmployeeCode, Status, and DownloadStatus are required in request body.' });
+    if (!Contributor || !EmployeeCode || Status === undefined) {
+        return res.status(400).json({ message: 'Contributor, EmployeeCode, and Status are required in request body.' });
     }
 
-    // Ensure DownloadStatus is always an integer before passing to SQL
-    let downloadStatusInt;
-    try {
+    const normalizedStatus = String(Status).trim().toLowerCase();
+    const isDiscrepancyStatus =
+        normalizedStatus === 'found discrepancy' || normalizedStatus === 'found discrepency';
+
+    // Ensure DownloadStatus is null for Found Discrepancy or an integer otherwise
+    let downloadStatusInt = null;
+    if (DownloadStatus !== null && !isDiscrepancyStatus) {
+        if (DownloadStatus === undefined || String(DownloadStatus).trim() === '') {
+            return res.status(400).json({ message: 'Contributor, EmployeeCode, Status, and DownloadStatus are required in request body.' });
+        }
         downloadStatusInt = parseInt(DownloadStatus, 10);
         if (isNaN(downloadStatusInt)) {
             return res.status(400).json({ message: 'DownloadStatus must be an integer.' });
         }
-    } catch (e) {
-        return res.status(400).json({ message: 'Invalid DownloadStatus value.' });
     }
 
     try {

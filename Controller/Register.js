@@ -6,6 +6,7 @@ export const Register = async (req, res) => {
         username,
         password,
         UserType,
+        Usertype,
         EmailID,
         FirstName,
         LastName,
@@ -21,14 +22,45 @@ export const Register = async (req, res) => {
         UserMasterID
     } = req.body;
 
+    const rawUserType = String(UserType ?? Usertype ?? '').trim();
+    const normalizedUserTypeKey = rawUserType.toLowerCase().replace(/[\s_-]+/g, '');
+    const resolvedUserType =
+        normalizedUserTypeKey === 'contributoradmin'
+            ? 'ContributorAdmin'
+            : normalizedUserTypeKey === 'contributoruser'
+            ? 'ContributorUser'
+            : rawUserType;
+
     const normalizedEmail = typeof EmailID === 'string' ? EmailID.trim() : '';
 
     // Basic validation
-    if (!username || !password || !UserType || !normalizedEmail) {
+    if (!username || !password || !resolvedUserType || !normalizedEmail) {
         return res.status(400).json({ message: 'Username, password, UserType, and EmailID are required.' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
         return res.status(400).json({ message: 'Enter a valid email address.' });
+    }
+
+    let resolvedOrgMasterId = null;
+    if (OrgMasterID !== undefined && OrgMasterID !== null && String(OrgMasterID).trim() !== '') {
+        const parsedOrgId = Number(OrgMasterID);
+        if (!Number.isInteger(parsedOrgId) || parsedOrgId <= 0) {
+            return res.status(400).json({ message: 'OrgMasterID must be a valid positive integer.' });
+        }
+        resolvedOrgMasterId = parsedOrgId;
+    }
+
+    let resolvedUserMasterId = null;
+    if (resolvedUserType === 'ContributorAdmin') {
+        resolvedUserMasterId = 2;
+    } else if (resolvedUserType === 'ContributorUser') {
+        resolvedUserMasterId = 3;
+    } else if (UserMasterID !== undefined && UserMasterID !== null && String(UserMasterID).trim() !== '') {
+        const parsedUserMasterId = Number(UserMasterID);
+        if (!Number.isInteger(parsedUserMasterId)) {
+            return res.status(400).json({ message: 'UserMasterID must be a valid integer.' });
+        }
+        resolvedUserMasterId = parsedUserMasterId;
     }
 
     let transaction;
@@ -40,7 +72,7 @@ export const Register = async (req, res) => {
         const request = new sql.Request(transaction);
         request.input('username', sql.VarChar, username);
         request.input('password', sql.VarChar, password);
-        request.input('Usertype', sql.VarChar, UserType);
+        request.input('Usertype', sql.VarChar, resolvedUserType);
         request.input('EmailID', sql.VarChar, normalizedEmail);
         request.input('FirstName', sql.VarChar, FirstName || null);
         request.input('LastName', sql.VarChar, LastName || null);
@@ -52,8 +84,8 @@ export const Register = async (req, res) => {
         request.input('State', sql.VarChar, State || null);
         request.input('Country', sql.VarChar, Country || null);
         request.input('ZIPcode', sql.VarChar, ZIPcode || null);
-        request.input('OrgMasterID', sql.Int, typeof OrgMasterID !== 'undefined' ? OrgMasterID : null);
-        request.input('UserMasterID', sql.Int, typeof UserMasterID !== 'undefined' ? UserMasterID : null);
+        request.input('OrgMasterID', sql.Int, resolvedOrgMasterId);
+        request.input('UserMasterID', sql.Int, resolvedUserMasterId);
 
         const existingUser = await request.query(`
             SELECT TOP 1 id

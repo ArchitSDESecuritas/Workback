@@ -25,7 +25,10 @@ import {
     reportPaymentFailure,
     getPaymentTransaction,
     getClientPaymentInvoices,
-    downloadClientPaymentInvoice
+    downloadClientPaymentInvoice,
+    getManagementAllTransactions,
+    uploadManagementPaymentInvoice,
+    getUploadedPaymentInvoiceBase64
 } from './Controller/Payment.js';
 import { ClientDynamicfield } from './Controller/ClientDynamicfield.js';
 import { ClientEmpData } from './Controller/ClientEmpData.js';
@@ -63,7 +66,7 @@ import { ClientDocumentsMail } from './Controller/ClientDocumentsMail.js';
 import { ClientEmployeeCodeMail } from './Controller/ClientEmployeeCodeMail.js';
 import { ClientGstinMail } from './Controller/ClientGstinMail.js';
 import { DashboardStatsMail } from './Controller/DashboardStatsMail.js';
-import { getUserProfile, updateUserProfile } from './Controller/UserProfile.js';
+import { getUserProfile, updateUserProfile, getManagementClientProfiles } from './Controller/UserProfile.js';
 // Auth and Session Middleware
 import { authenticateSession, authorizeRoles } from './Middleware/AuthMiddleware.js';
 
@@ -157,6 +160,9 @@ app.get('/api/AdminClientData', authenticateSession, authorizeRoles('Admin', 'Su
 app.post('/api/AdminRequestProgress', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminRequestProgress);
 app.post('/api/PaymentAdminData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), PaymentAdminData);
 app.post('/api/Management/PaymentDashboard', authenticateSession, authorizeRoles('Management','Superadmin'), ManagementPaymentDashboard);
+app.get('/api/Management/Transactions', authenticateSession, authorizeRoles('Management', 'Superadmin'), getManagementAllTransactions);
+app.post('/api/Management/PaymentInvoice/Upload', authenticateSession, authorizeRoles('Management', 'Superadmin'), uploadManagementPaymentInvoice);
+app.get('/api/Management/ClientProfiles', authenticateSession, authorizeRoles('Management', 'Superadmin'), getManagementClientProfiles);
 
 app.post('/api/DashboardStatsMail', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Management'), DashboardStatsMail);
 app.post('/api/UpdateFinalReport', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), UpdateFinalReport);
@@ -217,6 +223,7 @@ app.post('/api/Payment/Failure', authenticateSession, authorizeRoles('Client', '
 app.get('/api/Payment/Transaction/:orderId', authenticateSession, authorizeRoles('Client', 'InternalClient', 'InternetClient', 'Admin', 'Superadmin','ContributorAdmin','ContributorUser','Contributor','Fascilator'), getPaymentTransaction);
 app.get('/api/Payment/Invoices', authenticateSession, authorizeRoles('Client', 'InternalClient', 'InternetClient'), getClientPaymentInvoices);
 app.post('/api/Payment/Invoice/Download', authenticateSession, authorizeRoles('Client', 'InternalClient', 'InternetClient'), downloadClientPaymentInvoice);
+app.post('/api/Payment/UploadedInvoice/Base64', authenticateSession, authorizeRoles('Client', 'InternalClient', 'InternetClient'), getUploadedPaymentInvoiceBase64);
 app.post('/api/CreateFacilitator',authenticateSession, authorizeRoles('Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor','Client','Fascilator'),CreateFacilitator)
 
 app.listen(PORT, () => {

@@ -254,7 +254,7 @@ const getLogoData = () => {
 export const createPaymentInvoicePdf = (transaction) => {
     const amount = Number(transaction.Amount);
     if (!Number.isFinite(amount) || amount < 0) {
-        throw new Error('Cannot create an invoice for an invalid payment amount.');
+        throw new Error('Cannot create an acknowledgement slip for an invalid payment amount.');
     }
     const employees = Array.isArray(transaction.Employees) ? transaction.Employees : [];
     const requestedQuantity = Number(transaction.Quantity);
@@ -262,13 +262,27 @@ export const createPaymentInvoicePdf = (transaction) => {
         ? requestedQuantity
         : employees.length || 1;
     if (employees.length && employees.length !== quantity) {
-        throw new Error('Invoice quantity does not match the employee records.');
+        throw new Error('Acknowledgement slip quantity does not match the employee records.');
     }
     const employeeRowsPerPage = 32;
     const pageCount = 1 + Math.ceil(employees.length / employeeRowsPerPage);
 
     const rawCurrency = String(transaction.Currency || 'INR').trim().toUpperCase();
     const currency = /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : 'INR';
+    const rawGstPercent = Number(transaction.GSTPercent);
+    const gstPercent = Number.isFinite(rawGstPercent) && rawGstPercent > 0 ? rawGstPercent : 0;
+    const rawGstAmount = Number(transaction.GstAmount);
+    const gstAmount = Number.isFinite(rawGstAmount) && rawGstAmount >= 0
+        ? Number(rawGstAmount.toFixed(2))
+        : gstPercent > 0
+            ? Number(((amount * gstPercent) / (100 + gstPercent)).toFixed(2))
+            : 0;
+    const rawSubtotal = Number(transaction.SubtotalAmount);
+    const subtotalAmount = Number.isFinite(rawSubtotal) && rawSubtotal >= 0
+        ? Number(rawSubtotal.toFixed(2))
+        : Number(Math.max(0, amount - gstAmount).toFixed(2));
+    const unitBaseAmount = Number((subtotalAmount / quantity).toFixed(2));
+
     const invoiceNumber = `WT-${String(transaction.TransactionID || transaction.RazorpayOrderID || 'PAYMENT').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'PAYMENT'}`;
     const paidDate = invoiceDate(transaction);
     const candidateName = String(transaction.CandidateName || 'Client').trim();
@@ -276,7 +290,12 @@ export const createPaymentInvoicePdf = (transaction) => {
     const orderId = String(transaction.RazorpayOrderID || 'N/A').trim();
     const paymentId = String(transaction.RazorpayPaymentID || 'N/A').trim();
     const amountText = `${currency} ${amount.toFixed(2)}`;
-    const unitAmountText = `${currency} ${(amount / quantity).toFixed(2)}`;
+    const subtotalText = `${currency} ${subtotalAmount.toFixed(2)}`;
+    const gstAmountText = `${currency} ${gstAmount.toFixed(2)}`;
+    const unitAmountText = `${currency} ${unitBaseAmount.toFixed(2)}`;
+    const taxLabel = gstPercent > 0
+        ? `GST (${Number.isInteger(gstPercent) ? gstPercent : gstPercent.toFixed(2)}%):`
+        : 'Taxes & Fees (GST 0%):';
 
     // Brand color palette
     const securitasRed = '0.933 0.110 0.145';
@@ -316,10 +335,10 @@ export const createPaymentInvoicePdf = (transaction) => {
         content += pdfText('INTELLIGENT VERIFICATION PLATFORM', 42, 750, 6.5, textMuted, 'F1');
     }
 
-    // Right header: Invoice Details & Paid Badge
-    content += pdfText('PAYMENT INVOICE', 360, 792, 16, securitasNavy, 'F1', 30);
-    content += pdfText(`INVOICE NO.  ${invoiceNumber}`, 360, 777, 8.5, textMuted, 'F2', 36);
-    content += pdfText(`DATE ISSUED  ${paidDate}`, 360, 763, 8.5, textMuted, 'F2', 36);
+    // Right header: Acknowledgement Slip Details & Paid Badge
+    content += pdfText('ACKNOWLEDGEMENT SLIP', 340, 792, 14, securitasNavy, 'F1', 30);
+    content += pdfText(`ACKNOWLEDGEMENT SLIP NO.  ${invoiceNumber}`, 340, 777, 8, textMuted, 'F2', 48);
+    content += pdfText(`DATE ISSUED  ${paidDate}`, 340, 763, 8, textMuted, 'F2', 36);
 
     // Paid status pill badge
     content += pdfRoundedRect(485, 754, 70, 22, 11, paidBg);
@@ -338,7 +357,7 @@ export const createPaymentInvoicePdf = (transaction) => {
 
     content += pdfText('PAYMENT STATUS', 56, 697, 7, textMuted, 'F1');
     content += pdfText('Payment Completed Successfully', 56, 682, 11, securitasNavy, 'F1');
-    content += pdfText('Official receipt confirming payment for candidate verification services.', 56, 671, 7.5, textMuted, 'F2');
+    content += pdfText('Official acknowledgement slip confirming payment for candidate verification services.', 56, 671, 7.5, textMuted, 'F2');
 
     content += pdfText('TOTAL AMOUNT PAID', 410, 697, 7, textMuted, 'F1');
     content += pdfText(amountText, 410, 678, 16, paidGreen, 'F1');
@@ -354,10 +373,10 @@ export const createPaymentInvoicePdf = (transaction) => {
     content += pdfText(clientEmail || 'Client email not available', 55, 595, 8.5, '0.25 0.30 0.38', 'F2', 50);
     content += pdfText('Candidate Background Verification Service', 55, 577, 8, textMuted, 'F2');
 
-    // Right Card: Invoice Metrics
+    // Right Card: Acknowledgement Slip Metrics
     content += pdfRoundedRect(360, 560, 195, 90, 6, '1 1 1');
     content += pdfStrokeRoundedRect(360, 560, 195, 90, 6, borderSubtle, 0.8);
-    content += pdfText('INVOICE DATE', 375, 632, 7, textMuted, 'F1');
+    content += pdfText('ACKNOWLEDGEMENT SLIP DATE', 375, 632, 7, textMuted, 'F1');
     content += pdfText(paidDate, 375, 618, 9, textDark, 'F1');
     content += pdfText('PAYMENT STATUS', 375, 597, 7, textMuted, 'F1');
     content += pdfText('PAID IN FULL', 375, 583, 9, paidGreen, 'F1');
@@ -382,15 +401,15 @@ export const createPaymentInvoicePdf = (transaction) => {
     content += pdfText('Identity, background and credential verification', 52, 476, 7.5, textMuted, 'F2');
     content += pdfText(String(quantity), 372, 482, 8.5, textDark, 'F2');
     content += pdfText(unitAmountText, 425, 482, 8.5, textDark, 'F2');
-    content += pdfText(amountText, 500, 482, 8.5, securitasNavy, 'F1');
+    content += pdfText(subtotalText, 500, 482, 8.5, securitasNavy, 'F1');
     content += pdfLine(40, 470, 555, 470, borderSubtle, 0.8);
 
     // Totals Block
-    content += pdfText('Subtotal:', 405, 452, 8, textMuted, 'F2');
-    content += pdfText(amountText, 500, 452, 8, textDark, 'F2');
+    content += pdfText('Subtotal (Base Fare):', 360, 452, 8, textMuted, 'F2');
+    content += pdfText(subtotalText, 500, 452, 8, textDark, 'F2');
 
-    content += pdfText('Taxes & Fees (Included):', 370, 438, 8, textMuted, 'F2');
-    content += pdfText(`${currency} 0.00`, 500, 438, 8, textDark, 'F2');
+    content += pdfText(taxLabel, 360, 438, 8, textMuted, 'F2');
+    content += pdfText(gstAmountText, 500, 438, 8, textDark, 'F2');
 
     // Total Paid Card
     content += pdfRoundedRect(340, 408, 215, 24, 4, paidBg);
@@ -412,7 +431,7 @@ export const createPaymentInvoicePdf = (transaction) => {
     content += pdfText('RAZORPAY PAYMENT ID', 56, 325, 7, textMuted, 'F1');
     content += pdfText(paymentId, 56, 312, 8.5, textDark, 'F2', 65);
 
-    content += pdfText('INVOICE REFERENCE', 56, 290, 7, textMuted, 'F1');
+    content += pdfText('ACKNOWLEDGEMENT SLIP REFERENCE', 56, 290, 7, textMuted, 'F1');
     content += pdfText(invoiceNumber, 56, 277, 8.5, textDark, 'F2', 65);
 
     // Security Verification Badge
@@ -435,7 +454,7 @@ export const createPaymentInvoicePdf = (transaction) => {
     content += pdfText('TERMS & VERIFICATION NOTICE', 54, 224, 7.5, securitasNavy, 'F1');
     content += pdfText('This document confirms receipt of payment for candidate background verification services.', 54, 210, 7.5, '0.30 0.35 0.42', 'F2');
     content += pdfText('All background verification processes are carried out in strict accordance with data privacy regulations.', 54, 197, 7.5, '0.30 0.35 0.42', 'F2');
-    content += pdfText('Please retain this invoice for your financial and audit records.', 54, 184, 7.5, '0.30 0.35 0.42', 'F2');
+    content += pdfText('Please retain this acknowledgement slip for your financial and audit records.', 54, 184, 7.5, '0.30 0.35 0.42', 'F2');
 
     // ==========================================
     // FOOTER
@@ -445,7 +464,7 @@ export const createPaymentInvoicePdf = (transaction) => {
     content += pdfText('Securitas  |  Worktrail Verification Platform', 40, 101, 8, securitasNavy, 'F1');
     content += pdfText('Generated electronically - valid without physical signature.', 40, 86, 7, textMuted, 'F2');
 
-    content += pdfText(`Invoice Ref: ${invoiceNumber}`, 390, 101, 7.5, textMuted, 'F1');
+    content += pdfText(`Acknowledgement Slip Ref: ${invoiceNumber}`, 335, 101, 7.5, textMuted, 'F1');
     content += pdfText(`Page 1 of ${pageCount}`, 520, 86, 7, textMuted, 'F2');
 
     content += pdfRect(40, 60, 515, 2, securitasRed);

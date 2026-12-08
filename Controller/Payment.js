@@ -1,8 +1,34 @@
 import crypto from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import Razorpay from 'razorpay';
 import { sql, pool, poolConnect } from '../DatabaseConfig/DB.js';
 import { sendPaymentStatusEmail } from '../Services/PaymentEmailService.js';
 import { createPaymentInvoicePdf } from '../Services/PaymentInvoiceService.js';
+
+const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const paymentInvoicesDir = path.join(backendRoot, 'PaymentInvoices');
+const safePaymentIdPattern = /^[A-Za-z0-9_-]{4,80}$/;
+const safePaymentInvoiceFilePattern = /^[A-Za-z0-9_-]{4,80}\.pdf$/i;
+
+const resolvePaymentInvoicePath = async (razorpayPaymentId) => {
+    const cleanPaymentId = String(razorpayPaymentId || '').trim();
+    if (!safePaymentIdPattern.test(cleanPaymentId)) {
+        throw new Error('Invalid Razorpay Payment ID format.');
+    }
+    const fileName = `${cleanPaymentId}.pdf`;
+    if (!safePaymentInvoiceFilePattern.test(fileName)) {
+        throw new Error('Invalid payment invoice filename.');
+    }
+    await fs.mkdir(paymentInvoicesDir, { recursive: true });
+    const actualFolderPath = await fs.realpath(paymentInvoicesDir);
+    const targetPath = path.join(actualFolderPath, fileName);
+    if (path.dirname(targetPath) !== actualFolderPath) {
+        throw new Error('Invalid payment invoice file path.');
+    }
+    return { actualFolderPath, targetPath, fileName, cleanPaymentId };
+};
 
 const getRequiredText = (value) => typeof value === 'string' && value.trim().length > 0;
 const isValidEmail = (value) => typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -294,6 +320,38 @@ export const getPaymentTransaction = async (req, res) => {
     }
 };
 
+const computeTransactionFareBreakdown = (transaction, userRole) => {
+    const totalAmount = Number(transaction.Amount) || 0;
+    const rawGstPercent = Number(transaction.GSTPercent);
+    const masterUnitAmount = Number(transaction.MasterUnitAmount);
+    const quantity = Math.max(1, Number(transaction.Quantity) || 1);
+    const normalizedRole = String(userRole || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+    const isStandardClient = normalizedRole === 'client';
+
+    let hasGst = false;
+    if (Number.isFinite(rawGstPercent) && rawGstPercent > 0) {
+        if (isStandardClient) {
+            hasGst = true;
+        } else if (Number.isFinite(masterUnitAmount) && masterUnitAmount > 0) {
+            const expectedBaseTotal = Number((masterUnitAmount * quantity).toFixed(2));
+            const expectedWithGstTotal = Number((expectedBaseTotal * (1 + rawGstPercent / 100)).toFixed(2));
+            hasGst = Math.abs(totalAmount - expectedWithGstTotal) < Math.abs(totalAmount - expectedBaseTotal);
+        }
+    }
+
+    const gstPercent = hasGst ? rawGstPercent : 0;
+    const gstAmount = hasGst
+        ? Number(((totalAmount * gstPercent) / (100 + gstPercent)).toFixed(2))
+        : 0;
+    const subtotalAmount = Number(Math.max(0, totalAmount - gstAmount).toFixed(2));
+
+    return {
+        GSTPercent: gstPercent,
+        GstAmount: gstAmount,
+        SubtotalAmount: subtotalAmount
+    };
+};
+
 export const getClientPaymentInvoices = async (req, res) => {
     const email = String(req.user?.EmailID || req.user?.email || '').trim();
     if (!isValidEmail(email)) {
@@ -306,9 +364,12 @@ export const getClientPaymentInvoices = async (req, res) => {
         request.input('Email', sql.VarChar(255), email);
         const result = await request.query(`
             SELECT p.TransactionID, p.CandidateName, p.Email, p.Amount, p.Currency,
-                   p.RazorpayOrderID, p.RazorpayPaymentID, p.InvoiceStatus, p.PaidAt, p.CreatedAt,
+                   p.RazorpayOrderID, p.RazorpayPaymentID, p.InvoiceStatus, p.PaymentInvoice, p.PaidAt, p.CreatedAt,
+                   om.GSTPercent,
+                   om.Amount AS MasterUnitAmount,
                    (SELECT COUNT(*) FROM WorktrailclientData w WHERE w.OrderID = p.RazorpayOrderID) AS Quantity
             FROM PaymentTransactions p
+            LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             WHERE LOWER(LTRIM(RTRIM(p.Email))) = LOWER(@Email)
               AND p.Status = 'Paid'
               AND p.InvoiceStatus IN ('Generated', 'Downloaded')
@@ -319,7 +380,11 @@ export const getClientPaymentInvoices = async (req, res) => {
               )
             ORDER BY COALESCE(p.PaidAt, p.CreatedAt) DESC
         `);
-        return res.status(200).json({ data: result.recordset });
+        const rows = (result.recordset || []).map((row) => ({
+            ...row,
+            ...computeTransactionFareBreakdown(row, req.user?.Usertype)
+        }));
+        return res.status(200).json({ data: rows });
     } catch (error) {
         logErrorDetails('[Payment/Invoices] Error:', error);
         return res.status(500).json({ message: 'Unable to retrieve payment invoices.' });
@@ -345,14 +410,16 @@ export const downloadClientPaymentInvoice = async (req, res) => {
         lookup.input('OrderID', sql.VarChar(500), orderId);
         lookup.input('RazorpayOrderID', sql.VarChar(80), razorpayOrderId);
         const invoiceResult = await lookup.query(`
-            SELECT TOP 1 TransactionID, CandidateName, Email, Amount, Currency,
-                   RazorpayOrderID, RazorpayPaymentID, PaidAt, CreatedAt
-            FROM PaymentTransactions
-            WHERE LOWER(LTRIM(RTRIM(Email))) = LOWER(@Email)
-              AND Status = 'Paid'
-              AND InvoiceStatus = 'Generated'
-              AND RazorpayOrderID = @RazorpayOrderID
-              AND RazorpayOrderID = @OrderID
+            SELECT TOP 1 p.TransactionID, p.CandidateName, p.Email, p.Amount, p.Currency,
+                   p.RazorpayOrderID, p.RazorpayPaymentID, p.PaidAt, p.CreatedAt,
+                   om.GSTPercent, om.Amount AS MasterUnitAmount
+            FROM PaymentTransactions p
+            LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            WHERE LOWER(LTRIM(RTRIM(p.Email))) = LOWER(@Email)
+              AND p.Status = 'Paid'
+              AND p.InvoiceStatus = 'Generated'
+              AND p.RazorpayOrderID = @RazorpayOrderID
+              AND p.RazorpayOrderID = @OrderID
               AND EXISTS (
                   SELECT 1
                   FROM WorktrailclientData
@@ -360,7 +427,7 @@ export const downloadClientPaymentInvoice = async (req, res) => {
               )
         `);
         if (!invoiceResult.recordset.length) {
-            return res.status(404).json({ message: 'A downloadable invoice was not found for this order.' });
+            return res.status(404).json({ message: 'A downloadable acknowledgement slip was not found for this order.' });
         }
 
         const invoice = invoiceResult.recordset[0];
@@ -377,6 +444,7 @@ export const downloadClientPaymentInvoice = async (req, res) => {
         }
         invoice.Quantity = employeeResult.recordset.length;
         invoice.Employees = employeeResult.recordset;
+        Object.assign(invoice, computeTransactionFareBreakdown(invoice, req.user?.Usertype));
         const pdf = createPaymentInvoicePdf(invoice);
         const update = pool.request();
         update.input('Email', sql.VarChar(255), email);
@@ -399,16 +467,262 @@ export const downloadClientPaymentInvoice = async (req, res) => {
               )
         `);
         if (!updated.recordset.length) {
-            return res.status(409).json({ message: 'This invoice has already been downloaded.' });
+            return res.status(409).json({ message: 'This acknowledgement slip has already been downloaded.' });
         }
 
         const fileOrderId = razorpayOrderId.replace(/[^A-Za-z0-9_-]/g, '_');
         res.setHeader('Content-Type', 'application/pdf');
-        res.setHeader('Content-Disposition', `attachment; filename="Worktrail-Invoice-${fileOrderId}.pdf"`);
+        res.setHeader('Content-Disposition', `attachment; filename="Worktrail-Acknowledgement-Slip-${fileOrderId}.pdf"`);
         res.setHeader('Cache-Control', 'no-store');
         return res.status(200).send(pdf);
     } catch (error) {
         logErrorDetails('[Payment/InvoiceDownload] Error:', error);
-        return res.status(500).json({ message: 'Unable to download the payment invoice.' });
+        return res.status(500).json({ message: 'Unable to download the acknowledgement slip.' });
+    }
+};
+
+export const getManagementAllTransactions = async (_req, res) => {
+    try {
+        await poolConnect;
+        const result = await pool.request().query(`
+            SELECT
+                p.TransactionID,
+                p.CandidateName,
+                p.Email,
+                p.Phone,
+                p.OrganizationID,
+                COALESCE(om.OrganizationName, 'Unassigned') AS OrganizationName,
+                payer.CompanyName,
+                COALESCE(payer.GSTNumber, gstUser.GSTNumber) AS GSTNumber,
+                p.Amount,
+                p.Currency,
+                p.RazorpayOrderID,
+                p.RazorpayPaymentID,
+                p.Status,
+                p.InvoiceStatus,
+                p.PaymentInvoice,
+                p.FailureReason,
+                p.CreatedAt,
+                p.PaidAt,
+                p.UpdatedAt
+            FROM PaymentTransactions p
+            LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
+            LEFT JOIN (
+                SELECT
+                    LOWER(LTRIM(RTRIM(EmailID))) AS NormalizedEmail,
+                    MAX(NULLIF(LTRIM(RTRIM(CompanyName)), '')) AS CompanyName,
+                    MAX(NULLIF(LTRIM(RTRIM(GSTNumber)), '')) AS GSTNumber
+                FROM Worktrialusers
+                WHERE activestatus = 1
+                  AND LOWER(LTRIM(RTRIM(Usertype))) IN ('client', 'internalclient')
+                  AND EmailID IS NOT NULL
+                GROUP BY LOWER(LTRIM(RTRIM(EmailID)))
+            ) payer ON payer.NormalizedEmail = LOWER(LTRIM(RTRIM(p.Email)))
+            LEFT JOIN (
+                SELECT
+                    LOWER(LTRIM(RTRIM(EmailID))) AS NormalizedEmail,
+                    MAX(NULLIF(LTRIM(RTRIM(GSTNumber)), '')) AS GSTNumber
+                FROM Worktrialusers
+                WHERE EmailID IS NOT NULL
+                GROUP BY LOWER(LTRIM(RTRIM(EmailID)))
+            ) gstUser ON gstUser.NormalizedEmail = LOWER(LTRIM(RTRIM(p.Email)))
+            WHERE p.Status = 'Paid'
+            ORDER BY COALESCE(p.PaidAt, p.CreatedAt) DESC, p.TransactionID DESC
+        `);
+
+        return res.status(200).json({
+            message: 'All transactions retrieved successfully.',
+            data: result.recordset || []
+        });
+    } catch (error) {
+        logErrorDetails('[Management/Transactions] Error:', error);
+        return res.status(500).json({ message: 'Unable to retrieve payment transactions.' });
+    }
+};
+
+export const uploadManagementPaymentInvoice = async (req, res) => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const transactionId = body.transactionId !== undefined && body.transactionId !== null && body.transactionId !== ''
+        ? Number(body.transactionId)
+        : null;
+    const razorpayPaymentId = typeof body.razorpayPaymentId === 'string' ? body.razorpayPaymentId.trim() : '';
+    const pdfBase64Raw = typeof body.pdfBase64 === 'string' ? body.pdfBase64.trim() : '';
+
+    if (!safePaymentIdPattern.test(razorpayPaymentId)) {
+        return res.status(400).json({ message: 'A valid Razorpay Payment ID is required to upload a payment invoice.' });
+    }
+    if (transactionId !== null && (!Number.isInteger(transactionId) || transactionId <= 0)) {
+        return res.status(400).json({ message: 'Transaction ID must be a positive integer.' });
+    }
+    if (!pdfBase64Raw) {
+        return res.status(400).json({ message: 'PDF base64 content is required.' });
+    }
+
+    const dataUriMatch = /^data:([^;,]+);base64,([A-Za-z0-9+/=\r\n]+)$/i.exec(pdfBase64Raw);
+    if (dataUriMatch && dataUriMatch[1].toLowerCase() !== 'application/pdf') {
+        return res.status(400).json({ message: 'Only PDF files are allowed for payment invoices.' });
+    }
+    const encodedPdf = (dataUriMatch ? dataUriMatch[2] : pdfBase64Raw).replace(/\s/g, '');
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encodedPdf)) {
+        return res.status(400).json({ message: 'Uploaded file does not contain valid base64 PDF data.' });
+    }
+
+    const pdfBuffer = Buffer.from(encodedPdf, 'base64');
+    if (pdfBuffer.toString('base64') !== encodedPdf) {
+        return res.status(400).json({ message: 'Uploaded file does not contain valid base64 PDF data.' });
+    }
+    if (!pdfBuffer.length || pdfBuffer.length > 10 * 1024 * 1024) {
+        return res.status(400).json({ message: 'Payment invoice PDF must be between 1 byte and 10 MB.' });
+    }
+    if (pdfBuffer.subarray(0, 5).toString('latin1') !== '%PDF-') {
+        return res.status(400).json({ message: 'Uploaded file must be a valid PDF document.' });
+    }
+
+    try {
+        await poolConnect;
+        const lookup = pool.request();
+        lookup.input('RazorpayPaymentID', sql.VarChar(80), razorpayPaymentId);
+        lookup.input('TransactionID', sql.Int, transactionId);
+
+        const existingResult = await lookup.query(`
+            SELECT TOP 1 TransactionID, RazorpayOrderID, RazorpayPaymentID, PaymentInvoice
+            FROM PaymentTransactions
+            WHERE RazorpayPaymentID = @RazorpayPaymentID
+              AND (@TransactionID IS NULL OR TransactionID = @TransactionID)
+        `);
+        if (!existingResult.recordset?.length) {
+            return res.status(404).json({ message: 'Matching payment transaction was not found.' });
+        }
+
+        const matchedTxn = existingResult.recordset[0];
+        const existingInvoiceState = String(matchedTxn.PaymentInvoice || '').trim().toLowerCase();
+        if (existingInvoiceState === 'generated' || existingInvoiceState === 'downloaded') {
+            return res.status(409).json({
+                message: 'A payment invoice has already been uploaded for this transaction and cannot be re-uploaded.'
+            });
+        }
+
+        const { targetPath, fileName } = await resolvePaymentInvoicePath(matchedTxn.RazorpayPaymentID);
+        await fs.writeFile(targetPath, pdfBuffer);
+
+        const updateReq = pool.request();
+        updateReq.input('TransactionID', sql.Int, matchedTxn.TransactionID);
+        updateReq.input('RazorpayPaymentID', sql.VarChar(80), matchedTxn.RazorpayPaymentID);
+        const updateResult = await updateReq.query(`
+            UPDATE PaymentTransactions
+            SET PaymentInvoice = 'Generated',
+                UpdatedAt = GETDATE()
+            OUTPUT INSERTED.TransactionID
+            WHERE TransactionID = @TransactionID
+              AND RazorpayPaymentID = @RazorpayPaymentID
+              AND (PaymentInvoice IS NULL OR LOWER(LTRIM(RTRIM(PaymentInvoice))) NOT IN ('generated', 'downloaded'))
+        `);
+        if (!updateResult.recordset?.length) {
+            return res.status(409).json({
+                message: 'A payment invoice has already been uploaded for this transaction and cannot be re-uploaded.'
+            });
+        }
+
+        return res.status(200).json({
+            message: 'Payment invoice PDF uploaded and generated successfully.',
+            data: {
+                TransactionID: matchedTxn.TransactionID,
+                RazorpayOrderID: matchedTxn.RazorpayOrderID,
+                RazorpayPaymentID: matchedTxn.RazorpayPaymentID,
+                PaymentInvoice: 'Generated',
+                fileName
+            }
+        });
+    } catch (error) {
+        logErrorDetails('[Management/PaymentInvoiceUpload] Error:', error);
+        return res.status(500).json({ message: 'Unable to upload payment invoice.' });
+    }
+};
+
+export const getUploadedPaymentInvoiceBase64 = async (req, res) => {
+    const email = String(req.user?.EmailID || req.user?.email || '').trim();
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const razorpayPaymentId = typeof body.razorpayPaymentId === 'string' ? body.razorpayPaymentId.trim() : '';
+
+    if (!isValidEmail(email)) {
+        return res.status(401).json({ message: 'A valid client email is required.' });
+    }
+    if (!safePaymentIdPattern.test(razorpayPaymentId)) {
+        return res.status(400).json({ message: 'A valid Razorpay Payment ID is required.' });
+    }
+
+    try {
+        await poolConnect;
+        const request = pool.request();
+        request.input('Email', sql.VarChar(255), email);
+        request.input('RazorpayPaymentID', sql.VarChar(80), razorpayPaymentId);
+
+        const result = await request.query(`
+            SELECT TOP 1 TransactionID, RazorpayOrderID, RazorpayPaymentID, PaymentInvoice
+            FROM PaymentTransactions
+            WHERE LOWER(LTRIM(RTRIM(Email))) = LOWER(@Email)
+              AND Status = 'Paid'
+              AND RazorpayPaymentID = @RazorpayPaymentID
+        `);
+
+        if (!result.recordset?.length) {
+            return res.status(404).json({ message: 'Payment transaction was not found.' });
+        }
+
+        const record = result.recordset[0];
+        const currentPaymentInvoiceState = String(record.PaymentInvoice || '').trim().toLowerCase();
+        if (currentPaymentInvoiceState === 'downloaded') {
+            return res.status(409).json({ message: 'This payment invoice has already been downloaded.' });
+        }
+        if (currentPaymentInvoiceState !== 'generated') {
+            return res.status(404).json({ message: 'Payment invoice has not been generated yet.' });
+        }
+
+        const { actualFolderPath, fileName } = await resolvePaymentInvoicePath(record.RazorpayPaymentID);
+        const entries = await fs.readdir(actualFolderPath, { withFileTypes: true });
+        const fileEntry = entries.find((entry) => entry.isFile() && entry.name.toLowerCase() === fileName.toLowerCase());
+        if (!fileEntry) {
+            return res.status(404).json({ message: 'Uploaded payment invoice PDF file was not found.' });
+        }
+
+        const actualFilePath = await fs.realpath(path.join(actualFolderPath, fileEntry.name));
+        const relativePath = path.relative(actualFolderPath, actualFilePath);
+        if (!relativePath || relativePath.startsWith('..') || path.isAbsolute(relativePath)) {
+            return res.status(400).json({ message: 'Invalid payment invoice file path.' });
+        }
+
+        const buffer = await fs.readFile(actualFilePath);
+
+        const markDownloadedReq = pool.request();
+        markDownloadedReq.input('TransactionID', sql.Int, record.TransactionID);
+        markDownloadedReq.input('Email', sql.VarChar(255), email);
+        markDownloadedReq.input('RazorpayPaymentID', sql.VarChar(80), record.RazorpayPaymentID);
+        const markResult = await markDownloadedReq.query(`
+            UPDATE PaymentTransactions
+            SET PaymentInvoice = 'Downloaded',
+                UpdatedAt = GETDATE()
+            OUTPUT INSERTED.TransactionID
+            WHERE TransactionID = @TransactionID
+              AND LOWER(LTRIM(RTRIM(Email))) = LOWER(@Email)
+              AND Status = 'Paid'
+              AND RazorpayPaymentID = @RazorpayPaymentID
+              AND LOWER(LTRIM(RTRIM(PaymentInvoice))) = 'generated'
+        `);
+        if (!markResult.recordset?.length) {
+            return res.status(409).json({ message: 'This payment invoice has already been downloaded.' });
+        }
+
+        return res.status(200).json({
+            message: 'Payment invoice retrieved successfully.',
+            data: {
+                fileName: fileEntry.name,
+                mimeType: 'application/pdf',
+                base64: buffer.toString('base64'),
+                PaymentInvoice: 'Downloaded'
+            }
+        });
+    } catch (error) {
+        logErrorDetails('[Payment/UploadedInvoiceBase64] Error:', error);
+        return res.status(500).json({ message: 'Unable to retrieve payment invoice PDF.' });
     }
 };

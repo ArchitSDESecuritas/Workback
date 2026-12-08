@@ -201,4 +201,44 @@ export const updateUserProfile = async (req, res) => {
     }
 };
 
-export default { getUserProfile, updateUserProfile };
+export const getManagementClientProfiles = async (req, res) => {
+    try {
+        await poolConnect;
+        const result = await pool.request().query(`
+            SELECT
+                id,
+                username,
+                EmailID,
+                FirstName,
+                LastName,
+                CompanyName,
+                CompanyCode,
+                GSTNumber,
+                Address,
+                City,
+                State,
+                Country,
+                ZIPcode,
+                Usertype,
+                activestatus,
+                created_at
+            FROM Worktrialusers
+            WHERE GSTNumber IS NOT NULL
+              AND LTRIM(RTRIM(GSTNumber)) <> ''
+              AND LOWER(LTRIM(RTRIM(Usertype))) IN ('client', 'internalclient', 'internetclient')
+            ORDER BY created_at DESC, id DESC
+        `);
+
+        return res.status(200).json({
+            profiles: result.recordset || []
+        });
+    } catch (error) {
+        console.error('getManagementClientProfiles error:', error);
+        return res.status(500).json({
+            message: 'Failed to load client profiles.',
+            error: error.message || error
+        });
+    }
+};
+
+export default { getUserProfile, updateUserProfile, getManagementClientProfiles };

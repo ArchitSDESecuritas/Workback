@@ -16,11 +16,18 @@ const allowedStatuses = new Map([
     ['failed', 'Failed']
 ]);
 
+const singleStatusMap = new Map([
+    ['paid', 'Paid'],
+    ['created', 'Created'],
+    ['failed', 'Failed']
+]);
+
 export const ManagementPaymentDashboard = async (req, res) => {
     const {
         fromDate = null,
         toDate = null,
         status = 'All',
+        statuses = null,
         invoiceStatus = 'All',
         search = '',
         companyName = '',
@@ -78,9 +85,29 @@ export const ManagementPaymentDashboard = async (req, res) => {
         return res.status(400).json({ message: 'Minimum amount must not exceed maximum amount.' });
     }
 
-    const normalizedStatus = allowedStatuses.get(String(status).trim().toLowerCase());
-    if (!normalizedStatus) {
-        return res.status(400).json({ message: 'Status must be All, Paid, Created, or Failed.' });
+    let selectedStatuses = null;
+    if (statuses !== null) {
+        if (!Array.isArray(statuses)) {
+            return res.status(400).json({ message: 'statuses must be an array of Paid, Created, or Failed.' });
+        }
+        selectedStatuses = [];
+        for (const item of statuses) {
+            const canonical = singleStatusMap.get(String(item).trim().toLowerCase());
+            if (!canonical) {
+                return res.status(400).json({ message: 'Statuses must only include Paid, Created, or Failed.' });
+            }
+            if (!selectedStatuses.includes(canonical)) {
+                selectedStatuses.push(canonical);
+            }
+        }
+    } else {
+        const normalizedStatus = allowedStatuses.get(String(status).trim().toLowerCase());
+        if (!normalizedStatus) {
+            return res.status(400).json({ message: 'Status must be All, Paid, Created, or Failed.' });
+        }
+        if (normalizedStatus !== 'All') {
+            selectedStatuses = [normalizedStatus];
+        }
     }
 
     const numericPage = Number(page);
@@ -96,8 +123,21 @@ export const ManagementPaymentDashboard = async (req, res) => {
         const request = pool.request();
         request.input('fromDate', sql.Date, fromDate ? new Date(`${fromDate}T00:00:00.000Z`) : null);
         request.input('toDate', sql.Date, toDate ? new Date(`${toDate}T00:00:00.000Z`) : null);
-        request.input('status', sql.VarChar(30), normalizedStatus);
         request.input('invoiceStatus', sql.VarChar(30), invoiceStatuses.get(normalizedInvoiceStatus));
+
+        let statusFilterSql = '1 = 1';
+        if (selectedStatuses !== null) {
+            if (selectedStatuses.length === 0) {
+                statusFilterSql = '1 = 0';
+            } else {
+                const statusPlaceholders = selectedStatuses.map((s, idx) => {
+                    const paramName = `statusFilter${idx}`;
+                    request.input(paramName, sql.VarChar(30), s);
+                    return `@${paramName}`;
+                });
+                statusFilterSql = `p.Status IN (${statusPlaceholders.join(', ')})`;
+            }
+        }
         request.input('search', sql.NVarChar(102), normalizedSearch ? `%${normalizedSearch}%` : null);
         request.input('companyName', sql.NVarChar(255), normalizedCompanyName || null);
         request.input('organizationId', sql.Int, parsedOrganizationId);
@@ -111,6 +151,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 SELECT
                     LOWER(LTRIM(RTRIM(EmailID))) AS NormalizedEmail,
                     MAX(NULLIF(LTRIM(RTRIM(CompanyName)), '')) AS CompanyName,
+                    MAX(NULLIF(LTRIM(RTRIM(GSTNumber)), '')) AS GSTNumber,
                     MAX(CASE WHEN LOWER(LTRIM(RTRIM(Usertype))) = 'client' THEN 1 ELSE 0 END) AS IsClient
                 FROM Worktrialusers
                 WHERE activestatus = 1
@@ -118,6 +159,17 @@ export const ManagementPaymentDashboard = async (req, res) => {
                   AND EmailID IS NOT NULL
                 GROUP BY LOWER(LTRIM(RTRIM(EmailID)))
             ) payer ON payer.NormalizedEmail = LOWER(LTRIM(RTRIM(p.Email)))
+        `;
+
+        const gstDirectoryJoin = `
+            LEFT JOIN (
+                SELECT
+                    LOWER(LTRIM(RTRIM(EmailID))) AS NormalizedEmail,
+                    MAX(NULLIF(LTRIM(RTRIM(GSTNumber)), '')) AS GSTNumber
+                FROM Worktrialusers
+                WHERE EmailID IS NOT NULL
+                GROUP BY LOWER(LTRIM(RTRIM(EmailID)))
+            ) gstUser ON gstUser.NormalizedEmail = LOWER(LTRIM(RTRIM(p.Email)))
         `;
 
         const result = await request.query(`
@@ -140,7 +192,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
             ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
@@ -160,7 +212,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
             ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
@@ -180,7 +232,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
             ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
@@ -201,7 +253,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
             ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
@@ -217,6 +269,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
                 p.TransactionID, p.CandidateName, p.Email, p.Phone,
                 COALESCE(om.OrganizationName, 'Unassigned') AS OrganizationName,
                 payer.CompanyName,
+                COALESCE(payer.GSTNumber, gstUser.GSTNumber) AS GSTNumber,
                 p.Amount, p.Currency,
                 CASE WHEN om.GSTPercent > 0
                     AND payer.IsClient = 1
@@ -234,9 +287,10 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
+            ${gstDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
@@ -267,7 +321,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
             ${payerDirectoryJoin}
             WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
               AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
-              AND (@status = 'All' OR p.Status = @status)
+              AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
               AND (@companyName IS NULL OR payer.CompanyName = @companyName)
