@@ -183,12 +183,12 @@ export const verifyPayment = async (req, res) => {
                 Status = 'Paid',
                 InvoiceStatus = CASE WHEN InvoiceStatus = 'Downloaded' THEN 'Downloaded' ELSE 'Generated' END,
                 FailureReason = NULL,
-                PaidAt = GETDATE(),
-                UpdatedAt = GETDATE()
-            OUTPUT INSERTED.TransactionID, INSERTED.RazorpayOrderID, INSERTED.Status,
-                   INSERTED.CandidateName, INSERTED.Email, INSERTED.Amount, INSERTED.Currency,
-                   INSERTED.RazorpayPaymentID, INSERTED.InvoiceStatus, INSERTED.PaidAt,
-                   DELETED.Status AS PreviousStatus
+                PaidAt = SYSUTCDATETIME(),
+                UpdatedAt = SYSUTCDATETIME()
+            OUTPUT INSERTED.TransactionID, INSERTED.OrganizationID, INSERTED.RazorpayOrderID,
+                   INSERTED.Status, INSERTED.CandidateName, INSERTED.Email, INSERTED.Amount,
+                   INSERTED.Currency, INSERTED.RazorpayPaymentID, INSERTED.InvoiceStatus,
+                   INSERTED.CreatedAt, INSERTED.PaidAt, DELETED.Status AS PreviousStatus
             WHERE RazorpayOrderID = @RazorpayOrderID
         `);
 
@@ -200,6 +200,7 @@ export const verifyPayment = async (req, res) => {
         let emailSent = false;
         if (transaction.PreviousStatus !== 'Paid') {
             try {
+                await enrichTransactionForSlip(transaction, req.user?.Usertype);
                 await sendPaymentStatusEmail(transaction, 'Paid');
                 emailSent = true;
             } catch (emailError) {
@@ -253,7 +254,7 @@ export const reportPaymentFailure = async (req, res) => {
             SET RazorpayPaymentID = @RazorpayPaymentID,
                 Status = 'Failed',
                 FailureReason = @FailureReason,
-                UpdatedAt = GETDATE()
+                UpdatedAt = SYSUTCDATETIME()
             OUTPUT INSERTED.TransactionID, INSERTED.RazorpayOrderID, INSERTED.Status,
                    INSERTED.CandidateName, INSERTED.Email, INSERTED.Amount, INSERTED.Currency,
                    INSERTED.RazorpayPaymentID, INSERTED.FailureReason, DELETED.Status AS PreviousStatus
@@ -327,19 +328,18 @@ const computeTransactionFareBreakdown = (transaction, userRole) => {
     const quantity = Math.max(1, Number(transaction.Quantity) || 1);
     const normalizedRole = String(userRole || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
     const isStandardClient = normalizedRole === 'client';
+    const effectiveGstPercent = Number.isFinite(rawGstPercent) && rawGstPercent > 0 ? rawGstPercent : 18;
 
     let hasGst = false;
-    if (Number.isFinite(rawGstPercent) && rawGstPercent > 0) {
-        if (isStandardClient) {
-            hasGst = true;
-        } else if (Number.isFinite(masterUnitAmount) && masterUnitAmount > 0) {
-            const expectedBaseTotal = Number((masterUnitAmount * quantity).toFixed(2));
-            const expectedWithGstTotal = Number((expectedBaseTotal * (1 + rawGstPercent / 100)).toFixed(2));
-            hasGst = Math.abs(totalAmount - expectedWithGstTotal) < Math.abs(totalAmount - expectedBaseTotal);
-        }
+    if (Number.isFinite(masterUnitAmount) && masterUnitAmount > 0) {
+        const expectedBaseTotal = Number((masterUnitAmount * quantity).toFixed(2));
+        const expectedWithGstTotal = Number((expectedBaseTotal * (1 + effectiveGstPercent / 100)).toFixed(2));
+        hasGst = Math.abs(totalAmount - expectedWithGstTotal) < Math.abs(totalAmount - expectedBaseTotal);
+    } else if (isStandardClient) {
+        hasGst = true;
     }
 
-    const gstPercent = hasGst ? rawGstPercent : 0;
+    const gstPercent = hasGst ? effectiveGstPercent : 0;
     const gstAmount = hasGst
         ? Number(((totalAmount * gstPercent) / (100 + gstPercent)).toFixed(2))
         : 0;
@@ -350,6 +350,78 @@ const computeTransactionFareBreakdown = (transaction, userRole) => {
         GstAmount: gstAmount,
         SubtotalAmount: subtotalAmount
     };
+};
+
+const enrichTransactionForSlip = async (transaction, userRole) => {
+    const orgId = Number(transaction?.OrganizationID);
+    if (Number.isInteger(orgId) && orgId > 0) {
+        const orgRequest = pool.request();
+        orgRequest.input('OrganizationID', sql.Int, orgId);
+        const orgResult = await orgRequest.query(`
+            SELECT TOP 1 GSTPercent, Amount AS MasterUnitAmount
+            FROM OrganizationMaster
+            WHERE OrganizationID = @OrganizationID
+        `);
+        if (orgResult.recordset?.length) {
+            transaction.GSTPercent = orgResult.recordset[0].GSTPercent;
+            transaction.MasterUnitAmount = orgResult.recordset[0].MasterUnitAmount;
+        }
+    }
+
+    let resolvedRole = userRole;
+    if (!resolvedRole && transaction?.Email) {
+        const userReq = pool.request();
+        userReq.input('Email', sql.VarChar(255), String(transaction.Email).trim());
+        const userRes = await userReq.query(`
+            SELECT TOP 1 Usertype
+            FROM Worktrialusers
+            WHERE LOWER(LTRIM(RTRIM(EmailID))) = LOWER(@Email)
+            ORDER BY activestatus DESC, id DESC
+        `);
+        resolvedRole = userRes.recordset?.[0]?.Usertype || '';
+    }
+
+    if (transaction?.RazorpayOrderID) {
+        const employeeReq = pool.request();
+        employeeReq.input('OrderID', sql.VarChar(500), transaction.RazorpayOrderID);
+        const employeeRes = await employeeReq.query(`
+            SELECT FirstName, MiddleName, LastName, EmployeeCode
+            FROM WorktrailclientData
+            WHERE OrderID = @OrderID
+            ORDER BY Sno
+        `);
+        if (employeeRes.recordset?.length) {
+            transaction.Employees = employeeRes.recordset;
+            transaction.Quantity = employeeRes.recordset.length;
+        }
+    }
+
+    if (!transaction.Quantity) {
+        const totalAmount = Number(transaction.Amount) || 0;
+        const masterUnitAmount = Number(transaction.MasterUnitAmount);
+        const rawGstPercent = Number(transaction.GSTPercent);
+        const effectiveGstPercent = Number.isFinite(rawGstPercent) && rawGstPercent > 0 ? rawGstPercent : 18;
+        const normalizedRole = String(resolvedRole || '').toLowerCase().trim().replace(/[\s_-]+/g, '');
+        const isStandardClient = normalizedRole === 'client';
+        if (Number.isFinite(masterUnitAmount) && masterUnitAmount > 0 && totalAmount > 0) {
+            const unitGst = isStandardClient
+                ? Number(((masterUnitAmount * effectiveGstPercent) / 100).toFixed(2))
+                : 0;
+            const expectedUnitTotal = Number((masterUnitAmount + unitGst).toFixed(2));
+            if (expectedUnitTotal > 0) {
+                const approxQty = Math.round(totalAmount / expectedUnitTotal);
+                if (approxQty >= 1 && Math.abs(approxQty * expectedUnitTotal - totalAmount) <= Math.max(0.05, approxQty * 0.02)) {
+                    transaction.Quantity = approxQty;
+                }
+            }
+        }
+        if (!transaction.Quantity) {
+            transaction.Quantity = 1;
+        }
+    }
+
+    Object.assign(transaction, computeTransactionFareBreakdown(transaction, resolvedRole));
+    return transaction;
 };
 
 export const getClientPaymentInvoices = async (req, res) => {
@@ -453,7 +525,7 @@ export const downloadClientPaymentInvoice = async (req, res) => {
         const updated = await update.query(`
             UPDATE PaymentTransactions
             SET InvoiceStatus = 'Downloaded',
-                UpdatedAt = GETDATE()
+                UpdatedAt = SYSUTCDATETIME()
             OUTPUT INSERTED.TransactionID
             WHERE LOWER(LTRIM(RTRIM(Email))) = LOWER(@Email)
               AND Status = 'Paid'
@@ -611,7 +683,7 @@ export const uploadManagementPaymentInvoice = async (req, res) => {
         const updateResult = await updateReq.query(`
             UPDATE PaymentTransactions
             SET PaymentInvoice = 'Generated',
-                UpdatedAt = GETDATE()
+                UpdatedAt = SYSUTCDATETIME()
             OUTPUT INSERTED.TransactionID
             WHERE TransactionID = @TransactionID
               AND RazorpayPaymentID = @RazorpayPaymentID
@@ -700,7 +772,7 @@ export const getUploadedPaymentInvoiceBase64 = async (req, res) => {
         const markResult = await markDownloadedReq.query(`
             UPDATE PaymentTransactions
             SET PaymentInvoice = 'Downloaded',
-                UpdatedAt = GETDATE()
+                UpdatedAt = SYSUTCDATETIME()
             OUTPUT INSERTED.TransactionID
             WHERE TransactionID = @TransactionID
               AND LOWER(LTRIM(RTRIM(Email))) = LOWER(@Email)

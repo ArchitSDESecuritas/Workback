@@ -17,7 +17,17 @@ const userResponse = (user) => ({
     username: user.username,
     UserMasterID: user.UserMasterID,
     OrgMasterID: user.OrgMasterID,
-    EmailID: user.EmailID
+    EmailID: user.EmailID,
+    FirstName: user.FirstName || '',
+    LastName: user.LastName || '',
+    GSTNumber: user.GSTNumber || '',
+    Address: user.Address || '',
+    City: user.City || '',
+    State: user.State || '',
+    Country: user.Country || '',
+    ZIPcode: user.ZIPcode || '',
+    created_at: user.created_at || null,
+    hasPassword: Boolean(user.password && String(user.password).trim())
 })
 
 export const verifyLoginOtp = async (req, res) => {

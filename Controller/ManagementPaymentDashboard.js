@@ -190,8 +190,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
@@ -202,7 +202,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
                    OR p.RazorpayOrderID LIKE @search OR p.RazorpayPaymentID LIKE @search);
 
             SELECT
-                CAST(p.CreatedAt AS DATE) AS TransactionDate,
+                CAST(DATEADD(MINUTE, 330, p.CreatedAt) AS DATE) AS TransactionDate,
                 COUNT(*) AS TransactionCount,
                 SUM(CASE WHEN p.Status = 'Paid' THEN 1 ELSE 0 END) AS PaidCount,
                 SUM(CASE WHEN p.Status <> 'Paid' THEN 1 ELSE 0 END) AS OtherCount,
@@ -210,8 +210,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
@@ -220,7 +220,7 @@ export const ManagementPaymentDashboard = async (req, res) => {
               AND (@maxAmount IS NULL OR p.Amount <= @maxAmount)
               AND (@search IS NULL OR p.CandidateName LIKE @search OR p.Email LIKE @search
                    OR p.RazorpayOrderID LIKE @search OR p.RazorpayPaymentID LIKE @search)
-            GROUP BY CAST(p.CreatedAt AS DATE)
+            GROUP BY CAST(DATEADD(MINUTE, 330, p.CreatedAt) AS DATE)
             ORDER BY TransactionDate;
 
             SELECT
@@ -230,8 +230,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
@@ -251,8 +251,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
@@ -288,8 +288,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
             ${gstDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)
@@ -319,8 +319,8 @@ export const ManagementPaymentDashboard = async (req, res) => {
             FROM PaymentTransactions p
             LEFT JOIN OrganizationMaster om ON om.OrganizationID = p.OrganizationID
             ${payerDirectoryJoin}
-            WHERE (@fromDate IS NULL OR p.CreatedAt >= @fromDate)
-              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(day, 1, @toDate))
+            WHERE (@fromDate IS NULL OR p.CreatedAt >= DATEADD(MINUTE, -330, CAST(@fromDate AS DATETIME2)))
+              AND (@toDate IS NULL OR p.CreatedAt < DATEADD(MINUTE, -330, DATEADD(day, 1, CAST(@toDate AS DATETIME2))))
               AND ${statusFilterSql}
               AND (@invoiceStatus = 'All' OR p.InvoiceStatus = @invoiceStatus)
               AND (@organizationId IS NULL OR p.OrganizationID = @organizationId)

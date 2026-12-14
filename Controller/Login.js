@@ -46,7 +46,17 @@ export const Login = async (req, res) => {
                     CompanyCode: user.CompanyCode,
                     username: user.username,
                     UserMasterID: user.UserMasterID,
-                    OrgMasterID: user.OrgMasterID
+                    OrgMasterID: user.OrgMasterID,
+                    FirstName: user.FirstName || '',
+                    LastName: user.LastName || '',
+                    GSTNumber: user.GSTNumber || '',
+                    Address: user.Address || '',
+                    City: user.City || '',
+                    State: user.State || '',
+                    Country: user.Country || '',
+                    ZIPcode: user.ZIPcode || '',
+                    created_at: user.created_at || null,
+                    hasPassword: Boolean(user.password && String(user.password).trim())
                 }
             });
        

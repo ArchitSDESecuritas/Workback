@@ -18,8 +18,8 @@ const escapePdfText = (value) => String(value ?? '')
 const invoiceDate = (transaction) => {
     const date = new Date(transaction.PaidAt || transaction.CreatedAt || Date.now());
     return Number.isNaN(date.getTime())
-        ? new Date().toLocaleDateString('en-GB')
-        : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        ? new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+        : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 };
 
 const pdfText = (text, x, y, size, color, font = 'F2', maxLength = 100) => {
