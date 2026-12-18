@@ -1687,11 +1687,11 @@ export const buildDashboardStatsEmailHtml = ({
                 <tr>
                   <td align="center" style="padding: 0 10px;">
                     <img src="${cidPrefix}Email-icon.png" width="13" height="13" alt="Email" style="display: inline-block; vertical-align: middle; margin-right: 5px;" />
-                    <a href="mailto:ev.screen@securitas-india.com" style="color: #ffffff; font-size: 11px; text-decoration: none; vertical-align: middle;">ev.screen@securitas-india.com</a>
+                    <a href="mailto:worktrail.support@securitas-india.com" style="color: #ffffff; font-size: 11px; text-decoration: none; vertical-align: middle;">worktrail.support@securitas-india.com</a>
                   </td>
                   <td align="center" style="padding: 0 10px;">
                     <img src="${cidPrefix}Phone.png" width="13" height="13" alt="Phone" style="display: inline-block; vertical-align: middle; margin-right: 5px;" />
-                    <a href="tel:+919978990585" style="color: #ffffff; font-size: 11px; text-decoration: none; vertical-align: middle;">+91 9978 990 585</a>
+                    <a href="tel:+918527256769" style="color: #ffffff; font-size: 11px; text-decoration: none; vertical-align: middle;">+91 8527 256 769</a>
                   </td>
                 </tr>
               </table>

@@ -66,6 +66,7 @@ import { ClientDocumentsMail } from './Controller/ClientDocumentsMail.js';
 import { ClientEmployeeCodeMail } from './Controller/ClientEmployeeCodeMail.js';
 import { ClientGstinMail } from './Controller/ClientGstinMail.js';
 import { DashboardStatsMail } from './Controller/DashboardStatsMail.js';
+import { DailyMisWorktrialMail } from './Controller/DailyMisWorktrialMail.js';
 import { getUserProfile, updateUserProfile, getManagementClientProfiles } from './Controller/UserProfile.js';
 // Auth and Session Middleware
 import { authenticateSession, authorizeRoles } from './Middleware/AuthMiddleware.js';
@@ -165,6 +166,7 @@ app.post('/api/Management/PaymentInvoice/Upload', authenticateSession, authorize
 app.get('/api/Management/ClientProfiles', authenticateSession, authorizeRoles('Management', 'Superadmin'), getManagementClientProfiles);
 
 app.post('/api/DashboardStatsMail', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Management'), DashboardStatsMail);
+app.post('/api/DailyMisWorktrialMail', DailyMisWorktrialMail);
 app.post('/api/UpdateFinalReport', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), UpdateFinalReport);
 app.post('/api/FacilitatorCommentsUpdate', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), FacilitatorCommentsUpdate);
 app.post('/api/OrgsByFacilitator', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), OrgsByFacilitator);

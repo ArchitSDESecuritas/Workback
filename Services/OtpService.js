@@ -304,7 +304,7 @@ export function otpHtmlTemplate({ otp, purpose, firstName, lastName, cidPrefix =
                                                     <img src="${cidPrefix}Email-icon.png" width="14" height="14" alt="Email" style="display: block; border: 0;" />
                                                 </td>
                                                 <td valign="middle">
-                                                    <a href="mailto:ev.screen@securitas-india.com" style="color: #ffffff; font-size: 11px; text-decoration: none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">ev.screen@securitas-india.com</a>
+                                                    <a href="mailto:worktrail.support@securitas-india.com" style="color: #ffffff; font-size: 11px; text-decoration: none; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">worktrail.support@securitas-india.com</a>
                                                 </td>
                                             </tr>
                                         </table>
