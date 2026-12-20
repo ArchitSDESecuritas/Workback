@@ -29,6 +29,8 @@ export const Register = async (req, res) => {
             ? 'ContributorAdmin'
             : normalizedUserTypeKey === 'contributoruser'
             ? 'ContributorUser'
+            : normalizedUserTypeKey === 'contributorsuperadmin'
+            ? 'ContributorSuperAdmin'
             : rawUserType;
 
     const normalizedEmail = typeof EmailID === 'string' ? EmailID.trim() : '';

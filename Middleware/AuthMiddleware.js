@@ -136,6 +136,9 @@ export const authorizeRoles = (...allowedRoles) => {
 
         // Check if user role matches any allowed role
         const isAuthorized = normalizedAllowed.some(allowed => {
+            if (allowed === 'superadmin') {
+                return userRole === 'superadmin';
+            }
             return allowed === userRole || userRole.includes(allowed);
         });
 

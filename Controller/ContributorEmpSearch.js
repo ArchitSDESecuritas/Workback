@@ -5,11 +5,15 @@ export const ContributorEmpSearch = async (req, res) => {
         return res.status(405).json({ message: 'Method Not Allowed' });
     }
 
-    // Accept EmployeeCode, Contributor, and Name from request body
-    const { EmployeeCode, Contributor, Name } = req.body;
+    // Accept EmployeeCode, Contributor, Contributors (array), and Name from request body
+    const { EmployeeCode, Contributor, Contributors, Name } = req.body || {};
 
-    if (!EmployeeCode && !Contributor && !Name) {
-        return res.status(400).json({ message: 'At least one of EmployeeCode, Contributor, or Name is required.' });
+    const contributorList = Array.isArray(Contributors)
+        ? [...new Set(Contributors.map(c => String(c || '').trim()).filter(Boolean))]
+        : [];
+
+    if (!EmployeeCode && !Contributor && contributorList.length === 0 && !Name) {
+        return res.status(400).json({ message: 'At least one of EmployeeCode, Contributor, Contributors, or Name is required.' });
     }
 
     try {
@@ -43,9 +47,16 @@ export const ContributorEmpSearch = async (req, res) => {
             request.input('EmployeeCode', sql.VarChar(50), EmployeeCode);
             whereClauses.push('EmployeeCode = @EmployeeCode');
         }
-        if (Contributor) {
+        if (contributorList.length > 0) {
+            const placeholders = contributorList.map((name, idx) => {
+                const paramName = `ContributorItem${idx}`;
+                request.input(paramName, sql.VarChar(500), name);
+                return `@${paramName}`;
+            });
+            whereClauses.push(`LTRIM(RTRIM(Contributor)) IN (${placeholders.join(', ')})`);
+        } else if (Contributor) {
             request.input('Contributor', sql.VarChar(500), Contributor);
-            whereClauses.push('Contributor = @Contributor');
+            whereClauses.push('LTRIM(RTRIM(Contributor)) = LTRIM(RTRIM(@Contributor))');
         }
         // Search Name in any of FirstName, MiddleName, LastName fields (partial, case-insensitive)
         if (Name) {

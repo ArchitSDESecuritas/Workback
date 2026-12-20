@@ -17,6 +17,8 @@ import { OrgmasterDelete } from './Controller/OrgmasterDelete.js';
 import { OrgmasterNameUpdate } from './Controller/OrgmasterNameupdate.js';
 import { OrgmasterSearch } from './Controller/OrgmasterSearch.js';
 import { ContributorAdminData } from './Controller/ContributorAdminData.js';
+import { ContributorRegister } from './Controller/ContributorRegister.js';
+import { ContributorSuperAdminOrgs } from './Controller/ContributorSuperAdminOrgs.js';
 import { ContributorUpdate } from './Controller/ContributorUpdate.js';
 import { ContributorDelete } from './Controller/ContributorDelete.js';
 import {
@@ -156,10 +158,10 @@ app.post('/api/users/profile', authenticateSession, updateUserProfile);
 app.patch('/api/users/profile', authenticateSession, updateUserProfile);
 
 // Admin & Superadmin Dashboard & Request Progress
-app.get('/api/AdminDash', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminDash);
-app.get('/api/AdminClientData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminClientData);
-app.post('/api/AdminRequestProgress', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), AdminRequestProgress);
-app.post('/api/PaymentAdminData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor','Management'), PaymentAdminData);
+app.get('/api/AdminDash', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor','Management'), AdminDash);
+app.get('/api/AdminClientData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor','Management'), AdminClientData);
+app.post('/api/AdminRequestProgress', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor','Management'), AdminRequestProgress);
+app.post('/api/PaymentAdminData', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor','Management'), PaymentAdminData);
 app.post('/api/Management/PaymentDashboard', authenticateSession, authorizeRoles('Management','Superadmin'), ManagementPaymentDashboard);
 app.get('/api/Management/Transactions', authenticateSession, authorizeRoles('Management', 'Superadmin'), getManagementAllTransactions);
 app.post('/api/Management/PaymentInvoice/Upload', authenticateSession, authorizeRoles('Management', 'Superadmin'), uploadManagementPaymentInvoice);
@@ -167,22 +169,22 @@ app.get('/api/Management/ClientProfiles', authenticateSession, authorizeRoles('M
 
 app.post('/api/DashboardStatsMail', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Management'), DashboardStatsMail);
 app.post('/api/DailyMisWorktrialMail', DailyMisWorktrialMail);
-app.post('/api/UpdateFinalReport', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), UpdateFinalReport);
-app.post('/api/FacilitatorCommentsUpdate', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), FacilitatorCommentsUpdate);
-app.post('/api/OrgsByFacilitator', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), OrgsByFacilitator);
-app.post('/api/FascilatorDashboard', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), FascilatorDashboard);
-app.post('/api/FacilitatorDashboard', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), FascilatorDashboard);
-app.get('/api/MasterManage', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), MasterManage);
+app.post('/api/UpdateFinalReport', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), UpdateFinalReport);
+app.post('/api/FacilitatorCommentsUpdate', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), FacilitatorCommentsUpdate);
+app.post('/api/OrgsByFacilitator', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), OrgsByFacilitator);
+app.post('/api/FascilatorDashboard', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), FascilatorDashboard);
+app.post('/api/FacilitatorDashboard', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), FascilatorDashboard);
+app.get('/api/MasterManage', authenticateSession, authorizeRoles('Admin', 'Superadmin','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), MasterManage);
 app.post('/api/MasterUserUpdate', authenticateSession, authorizeRoles('Admin', 'Superadmin'), MasterUserUpdate);
-app.post('/api/PDFBase64', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Client', 'Fascilator', 'ContributorAdmin', 'ContributorUser', 'Contributor'), PDFBase64);
+app.post('/api/PDFBase64', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Client', 'Fascilator', 'ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), PDFBase64);
 
 // Client Verification & Status Management
-app.post('/api/UpdateClientStatus', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Fascilator','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'Contributor'), UpdateClientStatus);
-app.post('/api/ClientDynamicfield', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor'), ClientDynamicfield);
-app.post('/api/ClientEmpData', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor'), ClientEmpData);
-app.post('/api/ReviewClientData', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor'), ReviewClientData);
-app.post('/api/ClientDocumentUpdate', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor'), updateClientDocuments);
-app.post('/api/ClientEmpStatus', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor'), ClientEmpStatus);
+app.post('/api/UpdateClientStatus', authenticateSession, authorizeRoles('Admin', 'Superadmin', 'Fascilator','Client', 'Fascilator','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), UpdateClientStatus);
+app.post('/api/ClientDynamicfield', ClientDynamicfield);
+app.post('/api/ClientEmpData', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), ClientEmpData);
+app.post('/api/ReviewClientData', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), ReviewClientData);
+app.post('/api/ClientDocumentUpdate', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), updateClientDocuments);
+app.post('/api/ClientEmpStatus', authenticateSession, authorizeRoles('Client', 'Fascilator', 'Admin', 'Superadmin','ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor'), ClientEmpStatus);
 app.post('/api/ClientDownloadMail', authenticateSession, authorizeRoles('Client','Fascilator', 'Admin', 'Superadmin'), ClientDownloadMail);
 app.post('/api/ClientDocumentsMail',ClientDocumentsMail);
 app.post('/api/ClientEmployeeCodeMail', ClientEmployeeCodeMail);
@@ -202,21 +204,24 @@ app.get('/api/FacilitatorsMapData', authenticateSession, authorizeRoles('Superad
 app.post('/api/MapFacilitatorToOrg', authenticateSession, authorizeRoles('Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor','Client','Fascilator'), MapFacilitatorToOrg);
 app.post('/api/DeleteFacilitatorOrgMap', authenticateSession, authorizeRoles('Superadmin','ContributorAdmin', 'ContributorUser', 'Contributor','Client','Fascilator'), DeleteFacilitatorOrgMap);
 
-// Contributor Admin Management
-app.get('/api/ContributorAdminData', authenticateSession, authorizeRoles('ContributorAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorAdminData);
-app.post('/api/ContributorAdminFormDynamic', authenticateSession, authorizeRoles('ContributorAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorAdminFormDynamic);
-app.post('/api/ContributorEditData', authenticateSession, authorizeRoles('ContributorAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorEditData);
-app.post('/api/ContributorUpdate', authenticateSession, authorizeRoles('ContributorAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorUpdate);
-app.post('/api/ContributorDelete', authenticateSession, authorizeRoles('ContributorAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorDelete);
+// Contributor Admin & Contributor Super Admin Management
+app.get('/api/ContributorSuperAdmin/Organizations', authenticateSession, authorizeRoles('ContributorSuperAdmin', 'Superadmin'), ContributorSuperAdminOrgs);
+app.post('/api/ContributorSuperAdmin/Organizations', authenticateSession, authorizeRoles('ContributorSuperAdmin', 'Superadmin'), ContributorSuperAdminOrgs);
+app.post('/api/ContributorRegister', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorSuperAdmin', 'Admin', 'Superadmin'), ContributorRegister);
+app.get('/api/ContributorAdminData', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorSuperAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorAdminData);
+app.post('/api/ContributorAdminFormDynamic', ContributorAdminFormDynamic);
+app.post('/api/ContributorEditData', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorSuperAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorEditData);
+app.post('/api/ContributorUpdate', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorSuperAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorUpdate);
+app.post('/api/ContributorDelete', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorSuperAdmin', 'Admin', 'Superadmin','Client','Fascilator'), ContributorDelete);
 
 // Contributor General & User Endpoints
-app.post('/api/ContributorData', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorData);
-app.post('/api/ContributorEmpSearch', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorEmpSearch);
-app.post('/api/ContributorServiceRequest', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorServiceRequest);
-app.post('/api/ContributorDash', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'Contributor', 'Admin', 'Superadmin','Client', 'Fascilator'), ContributorDash);
+app.post('/api/ContributorData', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorData);
+app.post('/api/ContributorEmpSearch', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorEmpSearch);
+app.post('/api/ContributorServiceRequest', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'), ContributorServiceRequest);
+app.post('/api/ContributorDash', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor', 'Admin', 'Superadmin','Client', 'Fascilator'), ContributorDash);
 
 // Documents & Reports
-app.post('/api/DownloadUpdatePDF', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'),DownloadUpdatePDF);
+app.post('/api/DownloadUpdatePDF', authenticateSession, authorizeRoles('ContributorAdmin', 'ContributorUser', 'ContributorSuperAdmin', 'Contributor', 'Admin', 'Superadmin','Client','Fascilator'),DownloadUpdatePDF);
 
 // Payment Gateways
 app.post('/api/Payment/CreateOrder', authenticateSession, authorizeRoles('Client', 'InternalClient', 'InternetClient', 'Admin', 'Superadmin','ContributorAdmin','ContributorUser','Contributor','Fascilator'), createPaymentOrder);
